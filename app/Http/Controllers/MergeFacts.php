@@ -158,8 +158,9 @@ final class MergeFacts
                     $record2_name
                 ), 'info');
                 $gedcom = str_replace('@' . $xref2 . '@', '@' . $xref1 . '@', $record->gedcom());
+                // Remove duplicate links, but not a link that is only the beginning of a later one.
                 $gedcom = preg_replace(
-                    '/(\n1.*@.+@.*(?:\n[2-9].*)*)((?:\n1.*(?:\n[2-9].*)*)*\1)/',
+                    '/(\n1.*@.+@.*(?:\n[2-9].*)*)((?:\n1.*(?:\n[2-9].*)*)*\1)(?=\n1|$)/',
                     '$2',
                     $gedcom
                 );

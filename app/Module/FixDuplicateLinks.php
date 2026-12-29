@@ -165,10 +165,11 @@ class FixDuplicateLinks extends AbstractModule implements ModuleDataFixInterface
     {
         $gedcom = $record->gedcom();
 
+        // The lookahead excludes a link that is only the beginning of a later one.
         return
-            preg_match('/(\n1.*@.+@.*(?:\n[2-9].*)*)(?:\n1.*(?:\n[2-9].*)*)*\1/', $gedcom) ||
-            preg_match('/(\n2.*@.+@.*(?:\n[3-9].*)*)(?:\n2.*(?:\n[3-9].*)*)*\1/', $gedcom) ||
-            preg_match('/(\n3.*@.+@.*(?:\n[4-9].*)*)(?:\n3.*(?:\n[4-9].*)*)*\1/', $gedcom);
+            preg_match('/(\n1.*@.+@.*(?:\n[2-9].*)*)(?:\n1.*(?:\n[2-9].*)*)*\1(?=\n1|$)/', $gedcom) ||
+            preg_match('/(\n2.*@.+@.*(?:\n[3-9].*)*)(?:\n2.*(?:\n[3-9].*)*)*\1(?=\n[12]|$)/', $gedcom) ||
+            preg_match('/(\n3.*@.+@.*(?:\n[4-9].*)*)(?:\n3.*(?:\n[4-9].*)*)*\1(?=\n[1-3]|$)/', $gedcom);
     }
 
     /**
@@ -197,9 +198,9 @@ class FixDuplicateLinks extends AbstractModule implements ModuleDataFixInterface
     private function updateGedcom(GedcomRecord $record): string
     {
         $gedcom = $record->gedcom();
-        $gedcom = preg_replace('/(\n1.*@.+@.*(?:\n[2-9].*)*)((?:\n1.*(?:\n[2-9].*)*)*\1)/', '$2', $gedcom);
-        $gedcom = preg_replace('/(\n2.*@.+@.*(?:\n[3-9].*)*)((?:\n2.*(?:\n[3-9].*)*)*\1)/', '$2', $gedcom);
+        $gedcom = preg_replace('/(\n1.*@.+@.*(?:\n[2-9].*)*)((?:\n1.*(?:\n[2-9].*)*)*\1)(?=\n1|$)/', '$2', $gedcom);
+        $gedcom = preg_replace('/(\n2.*@.+@.*(?:\n[3-9].*)*)((?:\n2.*(?:\n[3-9].*)*)*\1)(?=\n[12]|$)/', '$2', $gedcom);
 
-        return preg_replace('/(\n3.*@.+@.*(?:\n[4-9].*)*)((?:\n3.*(?:\n[4-9].*)*)*\1)/', '$2', $gedcom);
+        return preg_replace('/(\n3.*@.+@.*(?:\n[4-9].*)*)((?:\n3.*(?:\n[4-9].*)*)*\1)(?=\n[1-3]|$)/', '$2', $gedcom);
     }
 }

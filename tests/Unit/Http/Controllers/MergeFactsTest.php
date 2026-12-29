@@ -25,14 +25,17 @@ use Fisharebest\Webtrees\Contracts\UserInterface;
 use Fisharebest\Webtrees\DB;
 use Fisharebest\Webtrees\Enums\HttpRequestMethod;
 use Fisharebest\Webtrees\Http\Controllers\MergeFacts;
+use Fisharebest\Webtrees\Registry;
 use Fisharebest\Webtrees\Services\GedcomImportService;
 use Fisharebest\Webtrees\Services\LinkedRecordService;
 use Fisharebest\Webtrees\Services\TreeService;
 use Fisharebest\Webtrees\Services\UserService;
 use Fisharebest\Webtrees\Tests\TestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_map;
+use function preg_match_all;
 
 #[CoversClass(MergeFacts::class)]
 class MergeFactsTest extends TestCase
@@ -83,5 +86,51 @@ class MergeFactsTest extends TestCase
             ['note', 'X1', 9],
             ['record', 'N1', 5],
         ], $hits);
+    }
+
+    /**
+     * @return array<string,array{string,string,list<string>}>
+     */
+    public static function citations(): array
+    {
+        return [
+            'identical'               => ['2 PAGE 12', '2 PAGE 12', ['12']],
+            'different'               => ['2 PAGE 3', '2 PAGE 12', ['3', '12']],
+            'beginning of the second' => ['2 PAGE 1', '2 PAGE 12', ['1', '12']],
+            'second has more details' => ['2 PAGE 1', "2 PAGE 1\n2 QUAY 3", ['1', '1']],
+        ];
+    }
+
+    /**
+     * @param list<string> $pages
+     */
+    #[DataProvider('citations')]
+    public function testRemovesOnlyIdenticalCitations(string $citation1, string $citation2, array $pages): void
+    {
+        self::createDatabase();
+
+        $import_service = new GedcomImportService();
+        $tree           = (new TreeService($import_service))->create('name', 'title');
+        $user           = (new UserService(new SystemClock()))->create('user', 'User', 'user@example.com', 'secret');
+        $user->setPreference(UserInterface::PREF_IS_ADMINISTRATOR, '1');
+        Auth::login($user);
+
+        $import_service->importRecord("0 @S1@ SOUR\n1 TITL Register", $tree, false);
+        $import_service->importRecord("0 @S2@ SOUR\n1 TITL Register", $tree, false);
+        $import_service->importRecord("0 @I1@ INDI\n1 SOUR @S1@\n" . $citation1 . "\n1 SOUR @S2@\n" . $citation2, $tree, false);
+
+        $request = self::createRequest(HttpRequestMethod::POST->value, params: [
+            'xref1' => 'S1',
+            'xref2' => 'S2',
+            'keep1' => [],
+            'keep2' => [],
+        ], attributes: ['tree' => $tree]);
+
+        (new MergeFacts($user, new LinkedRecordService()))->post($request, $tree);
+
+        $gedcom = Registry::individualFactory()->make('I1', $tree)?->gedcom() ?? '';
+        preg_match_all('/\n1 SOUR @S1@\n2 PAGE (.+)/', $gedcom, $matches);
+
+        self::assertSame($pages, $matches[1]);
     }
 }

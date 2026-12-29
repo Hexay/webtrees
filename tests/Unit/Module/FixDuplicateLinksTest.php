@@ -29,7 +29,10 @@ use Fisharebest\Webtrees\Session;
 use Fisharebest\Webtrees\Tests\TestCase;
 use Fisharebest\Webtrees\Tree;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Fisharebest\Webtrees\Module\FixDuplicateLinks;
+
+use function substr_count;
 
 #[CoversClass(FixDuplicateLinks::class)]
 class FixDuplicateLinksTest extends TestCase
@@ -175,5 +178,54 @@ class FixDuplicateLinksTest extends TestCase
         $this->fixDuplicateLinks->updateRecord($family, []);
 
         self::assertCount(1, $family->facts(['CHIL']));
+    }
+
+    /**
+     * @return array<string,array{string}>
+     */
+    public static function differentLinks(): array
+    {
+        return [
+            'level 1, longer text'  => ["1 SOUR @X1@\n2 PAGE 1\n1 SOUR @X1@\n2 PAGE 12"],
+            'level 1, more details' => ["1 SOUR @X1@\n1 SOUR @X1@\n2 PAGE 1"],
+            'level 2, longer text'  => ["1 BIRT\n2 SOUR @X1@\n3 PAGE 1\n2 SOUR @X1@\n3 PAGE 12"],
+            'level 2, more details' => ["1 BIRT\n2 SOUR @X1@\n3 PAGE 1\n2 SOUR @X1@\n3 PAGE 1\n3 QUAY 3"],
+            'level 3, longer text'  => ["1 BIRT\n2 NOTE Text\n3 SOUR @X1@\n4 PAGE 1\n3 SOUR @X1@\n4 PAGE 12"],
+            'level 3, more details' => ["1 BIRT\n2 NOTE Text\n3 SOUR @X1@\n3 SOUR @X1@\n4 PAGE 1"],
+        ];
+    }
+
+    #[DataProvider('differentLinks')]
+    public function testKeepsLinkThatIsTheBeginningOfAnother(string $facts): void
+    {
+        $individual = $this->tree->createIndividual("0 @@ INDI\n" . $facts);
+        self::assertFalse($this->fixDuplicateLinks->doesRecordNeedUpdate($individual, []));
+
+        $this->fixDuplicateLinks->updateRecord($individual, []);
+        self::assertStringContainsString($facts, $individual->gedcom());
+    }
+
+    /**
+     * @return array<string,array{string}>
+     */
+    public static function identicalLinks(): array
+    {
+        return [
+            'level 1, before level 1' => ["1 SOUR @X1@\n2 PAGE 1\n1 SOUR @X1@\n2 PAGE 1\n1 SEX F"],
+            'level 2, before level 1' => ["1 BIRT\n2 SOUR @X1@\n3 PAGE 1\n2 SOUR @X1@\n3 PAGE 1\n1 SEX F"],
+            'level 2, before level 2' => ["1 BIRT\n2 SOUR @X1@\n3 PAGE 1\n2 SOUR @X1@\n3 PAGE 1\n2 DATE 1881"],
+            'level 3, before level 1' => ["1 BIRT\n2 NOTE Text\n3 SOUR @X1@\n4 PAGE 1\n3 SOUR @X1@\n4 PAGE 1\n1 SEX F"],
+            'level 3, before level 2' => ["1 BIRT\n2 NOTE Text\n3 SOUR @X1@\n4 PAGE 1\n3 SOUR @X1@\n4 PAGE 1\n2 DATE 1881"],
+        ];
+    }
+
+    #[DataProvider('identicalLinks')]
+    public function testRemovesIdenticalLinkWithDetails(string $facts): void
+    {
+        $individual = $this->tree->createIndividual("0 @@ INDI\n" . $facts);
+        self::assertTrue($this->fixDuplicateLinks->doesRecordNeedUpdate($individual, []));
+
+        $this->fixDuplicateLinks->updateRecord($individual, []);
+        self::assertSame(1, substr_count($individual->gedcom(), 'SOUR @X1@'));
     }
 }
